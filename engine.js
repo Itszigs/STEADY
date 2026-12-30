@@ -1,0 +1,13 @@
+/* Local translation tracking, no external dependencies. */
+(function(root){
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function gray(rgba){const g=new Uint8Array(rgba.length/4);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;return g}
+function median(a){a=a.slice().sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:0}
+function patch(a,b,w,h,x,y,range=20,r=5){x=Math.round(x);y=Math.round(y);if(x<r||y<r||x>=w-r||y>=h-r)return null;let mean=0,variance=0,n=0;for(let j=-r;j<=r;j+=2)for(let i=-r;i<=r;i+=2){const z=a[(y+j)*w+x+i];mean+=z;variance+=z*z;n++}if(variance/n-(mean/n)**2<45)return null;let best=Infinity,bx=0,by=0;function cost(dx,dy){if(x+dx-r<0||x+dx+r>=w||y+dy-r<0||y+dy+r>=h)return Infinity;let s=0;for(let j=-r;j<=r;j+=2)for(let i=-r;i<=r;i+=2)s+=Math.abs(a[(y+j)*w+x+i]-b[(y+j+dy)*w+x+i+dx]);return s/n+.025*(dx*dx+dy*dy)}
+for(let dy=-range;dy<=range;dy+=2)for(let dx=-range;dx<=range;dx+=2){let s=cost(dx,dy);if(s<best){best=s;bx=dx;by=dy}}const ox=bx,oy=by;for(let dy=oy-1;dy<=oy+1;dy++)for(let dx=ox-1;dx<=ox+1;dx++){let s=cost(dx,dy);if(s<best){best=s;bx=dx;by=dy}}return best<39?{x:bx,y:by,score:best}:null}
+function motion(a,b,w,h,focus){const points=[];if(focus){for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)points.push([focus.x+i*9,focus.y+j*9])}else{for(let j=1;j<=4;j++)for(let i=1;i<=6;i++)points.push([i*w/7,j*h/5])}const valid=points.map(p=>patch(a,b,w,h,p[0],p[1])).filter(Boolean);if(!valid.length)return {x:0,y:0,confidence:0};return {x:median(valid.map(p=>p.x)),y:median(valid.map(p=>p.y)),confidence:valid.length/points.length}}
+function smooth(path,radius){return path.map((p,i)=>{let x=0,y=0,z=0;for(let j=Math.max(0,i-radius);j<=Math.min(path.length-1,i+radius);j++){let k=radius+1-Math.abs(j-i);x+=path[j].x*k;y+=path[j].y*k;z+=k}return{x:x/z,y:y/z}})}
+function locate(clips,t){let offset=0;for(let i=0;i<clips.length;i++){let c=clips[i],d=c.b-c.a;if(t<offset+d||i===clips.length-1)return{index:i,time:clamp(c.a+t-offset,c.a,c.b),offset};offset+=d}return null}
+function split(clips,t){let p=locate(clips,t);if(!p)return null;let c=clips[p.index];if(p.time-c.a<.08||c.b-p.time<.08)return null;return [...clips.slice(0,p.index),{a:c.a,b:p.time},{a:p.time,b:c.b},...clips.slice(p.index+1)]}
+root.SteadyEngine={clamp,gray,motion,smooth,locate,split};if(typeof module!=='undefined')module.exports=root.SteadyEngine;
+})(typeof globalThis!=='undefined'?globalThis:this);
